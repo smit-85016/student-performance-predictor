@@ -60,7 +60,7 @@ def train_model(df):
     predictions = model.predict(X_test)
     accuracy = accuracy_score(y_test, predictions)
     matrix = confusion_matrix(y_test, predictions, labels=LABELS)
-    report = classification_report(y_test, predictions, labels=LABELS, zero_division=0)
+    report = classification_report(y_test, predictions, labels=LABELS, zero_division=0, output_dict=True)
 
     def predict_student(study_hours, attendance, prev_score):
         student = pd.DataFrame([[study_hours, attendance, prev_score]], columns=FEATURES)

@@ -1,148 +1,153 @@
-import numpy as np
+"""Student Performance Prediction System. Run with streamlit run app.py."""
+
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
-from model import DATA_PATH, LABELS, load_and_train
+from model import DATA_PATH, FEATURES, load_and_train
+from views import header, summary_strip, outcome_chart, performance_tables
 
-TITLE = "Student Performance Prediction System"
-st.set_page_config(page_title=TITLE, layout="wide")
-st.html("""
-<style>
-    .stMainBlockContainer { max-width: 1240px; padding: 4.5rem 4% 3rem; }
-    .stMain h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -.035em; }
-    .stMain h2 { font-size: 1.2rem; letter-spacing: -.02em; padding: 0 0 .6rem; }
-    .stMetric, .stPrintBorderedColumn {
-        border-radius: 14px; box-shadow: 0 3px 12px #1729540d;
-        background: color-mix(in srgb, currentColor 2%, transparent);
-    }
-    .st-key-overview .stColumn { width: 100%; min-width: 0; }
-    .st-key-overview .stMetric { padding: .7rem .8rem; border: 1px solid #8591ac40; }
-    [data-testid="stMetricIcon"] { color: #8077e9; }
-    .stColumn:nth-child(2) [data-testid="stMetricIcon"] { color: #159888; }
-    .stColumn:nth-child(3) [data-testid="stMetricIcon"] { color: #e16c61; }
-    [data-testid="stMetricValue"] { font-size: 1.65rem; font-weight: 650; }
-    .st-key-overview [data-testid="stHorizontalBlock"] {
-        display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-    @media (max-width: 1160px) {
-        .st-key-overview [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(3, 1fr); }
-    }
-    @media (max-width: 620px) {
-        .st-key-overview [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(2, 1fr); }
-        .st-key-overview .stMetric { padding: .6rem; }
-    }
-    @media (max-width: 380px) {
-        [data-testid="stMetricLabel"] span { display: none; }
-        [data-testid="stMetricLabel"] p { font-size: .8rem; white-space: normal; }
-    }
-    .stFormSubmitButton button {
-        background: #454cce; border: none; border-radius: 10px; min-height: 2.8rem;
-        color: white; box-shadow: 0 3px 8px #454cce24;
-    }
-    .stFormSubmitButton button:hover { background: #363baa; color: white; }
-</style>
-""")
-st.title(f":violet[:material/school:] {TITLE}", anchor=False)
+st.set_page_config(page_title="Student Performance Prediction System", layout="wide")
+st.html(Path(__file__).parent / "assets" / "style.css")
 
 
 @st.cache_resource
 def prepare_data(modified_time):
+    # A new CSV modification time invalidates the cache.
     return load_and_train()
 
 
+def fill_inputs(values):
+    """Sample buttons and Reset use the same three widget keys."""
+    for key, value in zip(FEATURES, values):
+        st.session_state[key] = value
+    st.session_state.pop("prediction", None)
+
+
+def input_error(hours, attendance, score):
+    if hours is not None and not 0 <= hours <= 24:
+        return "Enter daily study hours between 0 and 24."
+    if attendance is not None and not 0 <= attendance <= 100:
+        return "Enter attendance between 0% and 100%."
+    if score is not None and not 0 <= score <= 100:
+        return "Enter a previous score between 0 and 100."
+    return None
+
+
+def predict_panel(predict_student, data_version):
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.header("Student prediction", anchor=False)
+        st.button("Reset", type="tertiary", icon=":material/restart_alt:", key="reset",
+                  on_click=fill_inputs, args=((None, None, None),))
+
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key="examples"):
+        st.caption("Examples")
+        st.button("Student A", on_click=fill_inputs, args=((5.0, 92.0, 82.0),),
+                  help="5 hours, 92% attendance, 82/100", key="sample_a")
+        st.button("Student B", on_click=fill_inputs, args=((2.0, 70.0, 45.0),),
+                  help="2 hours, 70% attendance, 45/100", key="sample_b")
+
+    hours = st.number_input("Daily study hours (0–24)", value=None, step=0.01,
+                            placeholder="e.g. 3.5", key="Study_Hours")
+    left, right = st.columns(2, gap="small", wrap=False, vertical_alignment="bottom")
+    attendance = left.number_input("Attendance (%)", value=None, step=0.01,
+                                   placeholder="e.g. 85", key="Attendance")
+    score = right.number_input("Previous score (/100)", value=None, step=0.01,
+                               placeholder="e.g. 72", key="Previous_Score")
+    values = (hours, attendance, score)
+    problem = input_error(*values)
+    submitted = st.button("Predict Result", type="primary", width="stretch",
+                          icon=":material/auto_awesome:", key="predict_button")
+
+    # A result belongs only to the inputs and dataset that produced it.
+    # Changing the chart axis or opening another tab should keep it visible.
+    old = st.session_state.get("prediction")
+    if old and old[:2] != (values, data_version):
+        st.session_state.pop("prediction")
+    if problem:
+        st.error(problem, icon=":material/error:")
+        return None
+    if submitted:
+        if None in values:
+            st.warning("Fill in all three fields or choose an example.", icon=":material/info:")
+            return None
+        st.session_state.prediction = (values, data_version, predict_student(*values))
+
+    if "prediction" in st.session_state:
+        label = st.session_state.prediction[2]
+        with st.container(key="last_result"):
+            style = "pass" if label == "Pass" else "fail"
+            st.html(f"""
+              <div class="result {style}" role="status">
+                <strong>Likely to {style}</strong>
+                <span>{hours:g} h/day &nbsp;·&nbsp; {attendance:g}% attendance &nbsp;·&nbsp; {score:g}/100</span>
+              </div>""")
+        return values
+    st.html('<div class="hint">Enter a student’s details to see the predicted result.</div>')
+    return None
+
+
+def records_panel(df, missing):
+    st.header("Student records", anchor=False)
+    st.caption("Search by student ID or filter by recorded outcome. Download the rows you select.")
+    raw = pd.read_csv(DATA_PATH)
+    left, middle, right = st.columns([2, 1, 1], gap="small", vertical_alignment="bottom")
+    query = left.text_input("Student ID", placeholder="Search student IDs", icon=":material/search:",
+                            key="search_id", live=True).strip()
+    outcome = middle.selectbox("Outcome", ["All results", "Pass", "Fail"], key="outcome")
+    mode = right.selectbox("Values", ["Cleaned", "Original CSV"], key="mode")
+    only_gaps = st.checkbox("Only rows with missing data in the original CSV", key="gaps")
+    selected = raw if mode == "Original CSV" else df
+    keep = selected["Student_ID"].astype(str).str.contains(query, case=False, regex=False)
+    if outcome != "All results":
+        keep &= selected["Result"].eq(outcome)
+    if only_gaps:
+        keep &= raw.isna().any(axis=1)
+    shown = selected[keep]
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(f"**{len(shown)} of {len(df)} students**")
+        st.download_button("Download CSV", shown.to_csv(index=False).encode("utf-8"),
+                           file_name="student-records.csv", mime="text/csv", disabled=shown.empty,
+                           icon=":material/download:", on_click="ignore")
+    if shown.empty:
+        st.info("No students match. Clear the search or change a filter.")
+    else:
+        st.dataframe(shown, hide_index=True, height="auto", width="stretch",
+                     column_config={"Student_ID": "Student ID", "Study_Hours": "Hours per day",
+                                    "Attendance": "Attendance (%)", "Previous_Score": "Previous score"})
+    with st.expander(f"Data quality · {int(missing.sum())} missing values in the original CSV"):
+        for col in FEATURES:
+            if missing[col]:
+                st.write(f"{col.replace('_', ' ')} had {missing[col]} blanks. The dashboard "
+                         f"fills them with the median of {df[col].median():.2f}.")
+        st.write("The model learns its own medians from the training set. Records without a result "
+                 "are excluded from training and evaluation.")
+
+
 try:
-    (df, missing, stats), results = prepare_data(DATA_PATH.stat().st_mtime_ns)
+    version = DATA_PATH.stat().st_mtime_ns
+    (df, missing, stats), results = prepare_data(version)
 except (OSError, KeyError, ValueError) as error:
     st.error(f"Could not prepare data.csv. {error}")
     st.stop()
+
 model_name, accuracy, matrix, report, predict_student = results
-
-metrics = [
-    ("Total students", stats["total"], "groups"),
-    ("Passed", stats["passed"], "check_circle"),
-    ("Failed", stats["failed"], "cancel"),
-    ("Avg study hours", f"{stats['avg_study_hours']:.1f} h", "schedule"),
-    ("Avg attendance", f"{stats['avg_attendance']:.1f}%", "event_available"),
-    ("Avg previous score", f"{stats['avg_previous_score']:.1f}", "grade"),
-]
-with st.container(key="overview"):
-    for card, (label, value, icon) in zip(st.columns(len(metrics)), metrics):
-        card.metric(label, value, icon=f":material/{icon}:")
-
-chart, prediction = st.columns(2, border=True)
-with chart:
-    st.header("Student outcomes", anchor=False)
-    if missing["Result"]:
-        st.caption(f'{missing["Result"]} students have no recorded result and are excluded from both bars.')
-    outcomes = pd.DataFrame({
-        "Result": ["Pass", "Fail"], "Students": [stats["passed"], stats["failed"]]
-    })
-    st.vega_lite_chart(
-        outcomes,
-        {
-            "background": "transparent",
-            "encoding": {
-                "x": {"field": "Result", "type": "nominal", "sort": ["Pass", "Fail"],
-                      "title": None, "axis": {"labelAngle": 0}},
-                "y": {"field": "Students", "type": "quantitative", "axis": {"tickMinStep": 1},
-                      "stack": None, "scale": {"domainMax": max(outcomes["Students"]) * 1.2}},
-            },
-            "layer": [
-                {
-                    "mark": {"type": "bar", "width": {"band": 0.55}, "cornerRadiusEnd": 7},
-                    "encoding": {"color": {
-                        "field": "Result", "type": "nominal", "legend": None,
-                        "scale": {"domain": ["Pass", "Fail"], "range": ["#159888", "#e16c61"]},
-                    }},
-                },
-                {
-                    "mark": {"type": "text", "dy": -12, "fontSize": 14,
-                             "fontWeight": "bold", "color": "currentColor"},
-                    "encoding": {"text": {"field": "Students", "type": "quantitative"}},
-                },
-            ],
-        },
-        height=250, width="stretch",
-    )
-
-with prediction:
-    st.header("Student prediction", anchor=False)
-    with st.form("prediction", border=False):
-        hours = st.number_input("Daily study hours", 0.0, 24.0, value=None, step=0.5)
-        left, right = st.columns(2)
-        attendance = left.number_input("Attendance (%)", 0.0, 100.0, value=None)
-        score = right.number_input("Previous score (out of 100)", 0.0, 100.0, value=None)
-        if st.form_submit_button("Predict Result", type="primary", width="stretch", icon=":material/auto_graph:"):
-            if None in (hours, attendance, score):
-                st.warning("Enter study hours, attendance, and previous score to get a prediction.")
-            elif predict_student(hours, attendance, score) == "Pass":
-                st.success("Student is likely to **pass**.", icon=":material/check_circle:")
-            else:
-                st.warning("Student is likely to **fail**.", icon=":material/warning:")
-
-with st.expander("Student dataset"):
-    st.caption(f"The CSV contained {int(missing.sum())} missing values before cleaning.")
-    for column, count in missing[missing > 0].items():
-        if column != "Result":
-            st.caption(f"{column.replace('_', ' ')} had {count} blanks. The dashboard fills them "
-                       f"with the column median of {df[column].median():.2f}.")
-    st.dataframe(df, hide_index=True, height=360)
-
-with st.container(horizontal=True, vertical_alignment="center"):
-    st.header("Model performance", anchor=False, width="content")
-    st.badge(model_name.replace("LogisticRegression", "Logistic Regression"), color="violet")
-    st.badge(f"Accuracy: {accuracy:.2%}", color="green")
-
-summary, details = st.columns([2, 3], border=True)
-with summary:
-    st.header("Confusion matrix", anchor=False)
-    counts = pd.DataFrame(matrix, index=[f"Actual {x}" for x in LABELS],
-                          columns=[f"Predicted {x}" for x in LABELS])
-    correct = "background-color: #d6f5eb; color: #096555"
-    incorrect = "background-color: #ffe5e1; color: #a2342f"
-    styles = np.where(np.eye(len(LABELS), dtype=bool), correct, incorrect)
-    st.table(counts.style.apply(lambda _: styles, axis=None))
-with details:
-    st.header("Classification report", anchor=False)
-    st.code(report, language="text")
-st.caption("Training and evaluation use only students with recorded results.")
+header(accuracy, matrix)
+overview, records, performance = st.tabs([
+    ":material/dashboard: Overview", ":material/table_chart: Student data",
+    ":material/insights: Model report",
+])
+with overview:
+    summary_strip(stats)
+    with st.container(key="workspace"):
+        form, chart = st.columns([0.42, 0.58], gap="medium", border=True)
+        with form:
+            student = predict_panel(predict_student, version)
+        with chart:
+            outcome_chart(df, student)
+with records:
+    with st.container(border=True, key="records"):
+        records_panel(df, missing)
+with performance:
+    performance_tables(matrix, stats["passed"] + stats["failed"], model_name, report)

@@ -1,14 +1,12 @@
 # Student Performance Prediction System
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://student-performance-predictor-0.streamlit.app/)
+This Streamlit app estimates whether a student is likely to pass or fail from daily study hours, attendance and a previous exam score. It also lets you compare the student's inputs with 100 recorded outcomes and see where the model made mistakes.
 
-A Streamlit app that estimates whether a student is likely to pass or fail using daily study hours, attendance and a previous exam score. The dashboard shows the class summary, individual predictions, a confusion matrix and a classification report.
-
-**Live demo** — Pending deployment.
+![Class summary and example prediction for Student A. The purple ring marks 5 daily study hours and a previous score of 82.](assets/dashboard.png)
 
 ## Run locally
 
-Use Python 3.12. Open a terminal in the folder that contains `app.py` and `requirements.txt`.
+The app was tested with Python 3.12. Open a terminal in the folder containing `app.py` and `requirements.txt`.
 
 ### Windows PowerShell
 
@@ -26,47 +24,68 @@ python3.12 -m venv .venv
 .venv/bin/python -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit. Enter all three values and click **Predict Result**. Submitting an empty form displays a reminder. The app does not store form entries in the CSV.
+Open the local address printed by Streamlit. To stop the server, press **Ctrl+C** in the terminal.
 
-## Try the model
+## Try the dashboard
 
-These examples show predictions from the included dataset and fixed split.
+1. In **Overview**, choose **Student A** and click **Predict Result**. A purple ring shows the example on the chart. Green circles represent recorded passes and orange diamonds represent recorded failures.
+2. Switch from **Study hours** to **Attendance** to compare the same student on a different axis. Hover over any point for details.
+3. Choose **Student B** and click **Predict Result** again. Changing a field clears the previous prediction. Entering 82 as daily study hours shows the allowed range of 0–24. **Reset** clears all three fields.
+4. In **Student data**, search by student ID or filter by outcome. Select **Only rows with missing data in the original CSV**. Switch between **Original CSV** and **Cleaned** to see how the three missing attendance values are handled. **Download CSV** exports the current selection.
+5. In **Model report**, review the confusion matrix and classification report. The test accuracy in the header describes the model's performance across 20 test cases.
 
-| Daily study hours | Attendance | Previous score out of 100 | Predicted result |
-| ---: | ---: | ---: | :--- |
-| 8 | 95% | 90 | Pass |
-| 2 | 70% | 45 | Fail |
-| 4 | 75% | 60 | Fail |
+| Example | Study hours per day | Attendance | Previous score | Prediction |
+| --- | ---: | ---: | ---: | --- |
+| Student A | 5 | 92% | 82/100 | Likely to pass |
+| Student B | 2 | 70% | 45/100 | Likely to fail |
+
+These examples use the included dataset and split. Form entries stay in the current session. They do not change the CSV or train the model.
 
 ## Data and model
 
-The dataset in `data.csv` has 100 unique student IDs, 50 recorded passes and 50 recorded failures. The inputs are `Study_Hours`, `Attendance` and `Previous_Score`. The target is `Result`. The model excludes `Student_ID` because an identifier carries no information about academic performance.
+**Data preparation.** Pandas loads `data.csv` and checks the IDs, numeric ranges, missing values and outcome labels. The file contains 100 unique student IDs, 50 passes and 50 failures. For display, the app fills three blank attendance values with the overall median of 83.42%. NumPy calculates the class averages.
 
-- **Dashboard.** Pandas reads the CSV and checks for missing values. Three attendance values are blank. The dashboard fills them with the overall attendance median of 83.42% and uses NumPy to calculate the averages. Missing results are left unknown and excluded from the outcome counts.
-- **Training.** A fixed random split with `random_state=42` uses 80 labelled rows for training and 20 for testing. The scikit-learn pipeline receives the original inputs. Its median imputer learns from the training rows alone, so test values cannot affect the replacement values.
-- **Prediction.** Logistic regression is a simple baseline for two possible outcomes and three numeric inputs. It learns a weight for each input, combines them with an intercept and estimates a probability of passing. The pipeline processes a new row in the same column order and returns the predicted class.
+**Training.** The input columns are `Study_Hours`, `Attendance` and `Previous_Score`. The target is `Result`. The model excludes `Student_ID` and any rows without a recorded result. With `random_state=42`, scikit-learn splits the original labelled rows into 80 training cases and 20 test cases. A median imputer learns from the training rows alone, keeping test data out of preprocessing decisions.
+
+**Why logistic regression?** There are two possible results and three numeric inputs. Logistic regression gives a simple baseline for this small dataset. It learns a weight for each input, combines the weighted values with an intercept and estimates the probability of passing. The same pipeline processes each new prediction.
 
 ## Evaluation
 
-The model correctly classified **15 of 20 held-out cases (75%)**. Rows show recorded outcomes and columns show predictions.
+The model correctly classified **15 of 20 test cases (75%)**. Rows show recorded outcomes and columns show predictions.
 
-| Recorded result | Predicted Fail | Predicted Pass |
+| Recorded outcome | Predicted fail | Predicted pass |
 | --- | ---: | ---: |
 | Fail | 8 | 2 |
 | Pass | 3 | 7 |
 
-Two students who failed were predicted to pass. Three students who passed were predicted to fail. Each test case accounts for five percentage points of accuracy. This small evaluation is suitable for a demonstration. The result does not establish reliability for academic decisions.
+Three students who passed were predicted to fail, and two who failed were predicted to pass. One test case changes accuracy by five percentage points. This is a classroom demonstration. The small sample cannot establish reliability for academic decisions.
 
 ## Project files
 
-| File | Purpose |
+| Path | Purpose |
 | --- | --- |
-| `app.py` | Streamlit dashboard, form, chart and model evaluation |
-| `model.py` | Data checks, descriptive statistics, training and prediction |
-| `data.csv` | Input data used for the dashboard and training |
-| `requirements.txt` | Tested versions of the four direct dependencies |
-| `.gitignore` | Excludes virtual environments, bytecode and local secrets |
+| `app.py` | Streamlit tabs, inputs, validation, filters and downloads |
+| `views.py` | Summary statistics, interactive Vega-Lite chart and model report |
+| `model.py` | Data checks, training, evaluation and prediction |
+| `data.csv` | Original records |
+| `assets/` | Dashboard styles and the illustrated summary above |
+| `.streamlit/config.toml` | Theme and toolbar settings |
+| `tests/test_dashboard.py` | Checks for sample predictions, invalid input and reset |
+| `requirements.txt` | Tested dependency versions |
+| `.gitignore` | Excludes virtual environments, generated Python files and local secrets |
 
-## Deployment
+## Run the tests
 
-In [Streamlit Community Cloud](https://student-performance-predictor-0.streamlit.app/), choose this repository and its deployed branch. Set the main file to `app.py` and choose Python 3.12 in Advanced settings. Keep `data.csv` and `requirements.txt` alongside the Python files.
+From the project folder, run the command for your system. The tests use Streamlit's built-in test runner and Python's standard library.
+
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+**macOS or Linux**
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
