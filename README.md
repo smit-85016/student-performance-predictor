@@ -69,4 +69,4 @@ Two students who failed were predicted to pass. Three students who passed were p
 
 ## Deployment
 
-In [Streamlit Community Cloud]([https://share.streamlit.io/](https://student-performance-predictor-0.streamlit.app/)), choose this repository and its deployed branch. Set the main file to `app.py` and choose Python 3.12 in Advanced settings. Keep `data.csv` and `requirements.txt` alongside the Python files.
+In [Streamlit Community Cloud](https://student-performance-predictor-0.streamlit.app/), choose this repository and its deployed branch. Set the main file to `app.py` and choose Python 3.12 in Advanced settings. Keep `data.csv` and `requirements.txt` alongside the Python files.
