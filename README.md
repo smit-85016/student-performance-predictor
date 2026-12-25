@@ -1,5 +1,7 @@
 # Student Performance Prediction System
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://student-performance-predictor-0.streamlit.app/)
+
 A Streamlit app that estimates whether a student is likely to pass or fail using daily study hours, attendance and a previous exam score. The dashboard shows the class summary, individual predictions, a confusion matrix and a classification report.
 
 **Live demo** — Pending deployment.
